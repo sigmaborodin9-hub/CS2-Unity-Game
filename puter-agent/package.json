@@ -1,0 +1,22 @@
+{
+  "name": "puter-agent",
+  "version": "1.0.0",
+  "description": "AI-агент для работы с Puter.com API - создание и редактирование файлов через CLI",
+  "main": "agent.js",
+  "scripts": {
+    "start": "node agent.js"
+  },
+  "keywords": [
+    "puter",
+    "ai",
+    "agent",
+    "cli",
+    "file-manager"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "readline-sync": "^1.4.10"
+  }
+}
