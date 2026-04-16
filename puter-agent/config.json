@@ -1,0 +1,25 @@
+{
+  "agent": {
+    "name": "Puter Agent",
+    "version": "1.0.0",
+    "workspace": "./workspace",
+    "backupBeforeWrite": true,
+    "autoCreateFolders": true
+  },
+  "ai": {
+    "provider": "puter",
+    "model": "qwen/qwen3-coder-next",
+    "temperature": 0.2,
+    "maxTokens": 4096,
+    "timeout": 120000,
+    "maxRetries": 3
+  },
+  "browser": {
+    "autoLaunch": true,
+    "keepOpen": true
+  },
+  "logging": {
+    "level": "info",
+    "file": "logs/agent.log"
+  }
+}

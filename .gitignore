@@ -1,0 +1,16 @@
+```
+# Dependencies
+node_modules/
+
+# Logs
+*.log
+logs/
+
+# Environment
+.env
+.env.local
+*.env.*
+
+# Package manager
+package-lock.json
+```

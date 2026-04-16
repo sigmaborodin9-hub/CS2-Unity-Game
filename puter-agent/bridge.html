@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Puter AI Bridge</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 24px;
+            background: linear-gradient(90deg, #00d9ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #aaa;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-indicator.ready {
+            background: #00ff88;
+        }
+        
+        .status-indicator.loading {
+            background: #ffaa00;
+        }
+        
+        .status-indicator.error {
+            background: #ff4444;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .info-box {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .info-label {
+            color: #00d9ff;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+        
+        .info-value {
+            font-size: 14px;
+            word-break: break-all;
+        }
+        
+        .queue-info {
+            font-size: 12px;
+            color: #888;
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .log {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            padding: 15px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            margin-top: 15px;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+            padding: 3px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .log-entry.error { color: #ff6b6b; }
+        .log-entry.warn { color: #ffd93d; }
+        .log-entry.info { color: #6bcb77; }
+        .log-entry.debug { color: #4d96ff; }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Puter AI Bridge</h1>
+        <p class="subtitle">Мост между Node.js и Puter.com API</p>
+        
+        <div class="status">
+            <div class="status-indicator" id="statusIndicator"></div>
+            <span id="statusText">Инициализация...</span>
+        </div>
+        
+        <div class="info-box hidden" id="modelInfo">
+            <div class="info-label">AI Модель</div>
+            <div class="info-value" id="modelValue">-</div>
+        </div>
+        
+        <div class="info-box hidden" id="queueInfo">
+            <div class="info-label">Очередь запросов</div>
+            <div class="info-value" id="queueValue">Ожидание...</div>
+        </div>
+        
+        <div class="log" id="logContainer">
+            <div class="log-entry info">[INIT] Запуск Puter Bridge...</div>
+        </div>
+        
+        <p class="queue-info">
+            Ожидание запросов в queue/request.json<br>
+            Ответы записываются в queue/response.json
+        </p>
+    </div>
+
+    <!-- Подключаем Puter.js SDK -->
+    <script src="https://js.puter.com/v2/"></script>
+    
+    <script>
+        // Конфигурация
+        const CONFIG = {
+            model: 'qwen/qwen3-coder-next',
+            temperature: 0.2,
+            maxTokens: 4096,
+            timeout: 120000,
+            pollInterval: 1000
+        };
+        
+        // Состояние
+        let isReady = false;
+        let isProcessing = false;
+        let currentRequestId = null;
+        
+        // Элементы DOM
+        const els = {
+            statusIndicator: document.getElementById('statusIndicator'),
+            statusText: document.getElementById('statusText'),
+            modelInfo: document.getElementById('modelInfo'),
+            modelValue: document.getElementById('modelValue'),
+            queueInfo: document.getElementById('queueInfo'),
+            queueValue: document.getElementById('queueValue'),
+            logContainer: document.getElementById('logContainer')
+        };
+        
+        // Логирование
+        function log(level, message) {
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${level}`;
+            const time = new Date().toLocaleTimeString();
+            entry.textContent = `[${time}] [${level.toUpperCase()}] ${message}`;
+            els.logContainer.appendChild(entry);
+            els.logContainer.scrollTop = els.logContainer.scrollHeight;
+            
+            // Сохраняем логи в localStorage для отладки
+            const logs = JSON.parse(localStorage.getItem('puter_bridge_logs') || '[]');
+            logs.push({ time: Date.now(), level, message });
+            if (logs.length > 100) logs.shift();
+            localStorage.setItem('puter_bridge_logs', JSON.stringify(logs));
+        }
+        
+        // Обновление статуса
+        function setStatus(status, text) {
+            els.statusIndicator.className = `status-indicator ${status}`;
+            els.statusText.textContent = text;
+        }
+        
+        // Проверка наличия Puter
+        function checkPuter() {
+            return typeof puter !== 'undefined' && puter.ai;
+        }
+        
+        // Отправка запроса к AI
+        async function sendToAI(prompt) {
+            try {
+                log('info', `Отправка запроса к ${CONFIG.model}...`);
+                
+                const response = await puter.ai.chat(prompt, {
+                    model: CONFIG.model,
+                    temperature: CONFIG.temperature,
+                    max_tokens: CONFIG.maxTokens
+                });
+                
+                log('info', 'Получен ответ от AI');
+                return response?.message?.content || String(response);
+            } catch (error) {
+                log('error', `Ошибка AI: ${error.message}`);
+                throw error;
+            }
+        }
+        
+        // Обработка запроса из очереди
+        async function processRequest(request) {
+            if (!request || !request.prompt) {
+                log('warn', 'Невалидный запрос');
+                return null;
+            }
+            
+            currentRequestId = request.id || Date.now();
+            isProcessing = true;
+            
+            log('info', `Обработка запроса #${currentRequestId}`);
+            setStatus('loading', 'Генерация ответа...');
+            updateQueue(`Обработка #${currentRequestId}`);
+            
+            try {
+                const response = await sendToAI(request.prompt);
+                
+                const result = {
+                    id: currentRequestId,
+                    status: 'success',
+                    response: response,
+                    timestamp: Date.now(),
+                    model: CONFIG.model
+                };
+                
+                log('info', 'Запрос успешно обработан');
+                return result;
+            } catch (error) {
+                const result = {
+                    id: currentRequestId,
+                    status: 'error',
+                    error: error.message,
+                    timestamp: Date.now()
+                };
+                
+                log('error', `Обработка не удалась: ${error.message}`);
+                return result;
+            } finally {
+                isProcessing = false;
+                currentRequestId = null;
+            }
+        }
+        
+        // Обновление информации об очереди
+        function updateQueue(text) {
+            els.queueValue.textContent = text;
+        }
+        
+        // Чтение файла request.json через файловую систему Puter
+        async function readRequestFile() {
+            try {
+                // Пытаемся прочитать через puter.fs если доступно
+                if (puter.fs) {
+                    const file = await puter.fs.read('queue/request.json');
+                    return JSON.parse(file);
+                }
+            } catch (e) {
+                // Если не удалось, пробуем через localStorage (fallback)
+                const stored = localStorage.getItem('puter_request');
+                if (stored) {
+                    return JSON.parse(stored);
+                }
+            }
+            return null;
+        }
+        
+        // Запись response.json
+        async function writeResponseFile(response) {
+            try {
+                if (puter.fs) {
+                    // Создаем директорию queue если не существует
+                    try {
+                        await puter.fs.mkdir('queue');
+                    } catch (e) {}
+                    
+                    await puter.fs.write('queue/response.json', JSON.stringify(response, null, 2));
+                }
+                
+                // Также сохраняем в localStorage как fallback
+                localStorage.setItem('puter_response', JSON.stringify(response));
+            } catch (error) {
+                log('error', `Ошибка записи ответа: ${error.message}`);
+            }
+        }
+        
+        // Очистка запроса после обработки
+        async function clearRequest() {
+            try {
+                if (puter.fs) {
+                    try {
+                        await puter.fs.delete('queue/request.json');
+                    } catch (e) {}
+                }
+                localStorage.removeItem('puter_request');
+            } catch (e) {}
+        }
+        
+        // Основной цикл опроса
+        async function pollQueue() {
+            if (isProcessing) return;
+            
+            try {
+                const request = await readRequestFile();
+                
+                if (request) {
+                    log('debug', 'Найден новый запрос');
+                    const response = await processRequest(request);
+                    
+                    if (response) {
+                        await writeResponseFile(response);
+                        await clearRequest();
+                        updateQueue('Ожидание запросов...');
+                    }
+                } else {
+                    updateQueue('Ожидание запросов...');
+                }
+            } catch (error) {
+                log('error', `Ошибка опроса очереди: ${error.message}`);
+            }
+        }
+        
+        // Инициализация
+        async function init() {
+            log('info', 'Проверка доступности Puter...');
+            
+            // Ждем готовности Puter
+            let attempts = 0;
+            const maxAttempts = 30; // 30 секунд
+            
+            while (!checkPuter() && attempts < maxAttempts) {
+                await new Promise(r => setTimeout(r, 1000));
+                attempts++;
+                log('debug', `Ожидание Puter... (${attempts}/${maxAttempts})`);
+            }
+            
+            if (!checkPuter()) {
+                log('error', 'Puter не доступен. Убедитесь что страница открыта на puter.com');
+                setStatus('error', 'Puter не доступен');
+                return;
+            }
+            
+            log('info', 'Puter успешно подключен!');
+            setStatus('ready', 'Готов к работе');
+            isReady = true;
+            
+            // Показываем дополнительную информацию
+            els.modelInfo.classList.remove('hidden');
+            els.modelValue.textContent = CONFIG.model;
+            els.queueInfo.classList.remove('hidden');
+            
+            log('info', `Модель: ${CONFIG.model}`);
+            log('info', 'Начало опроса очереди...');
+            
+            // Запускаем опрос очереди
+            setInterval(pollQueue, CONFIG.pollInterval);
+        }
+        
+        // Обработчик сообщений от Node.js (через localStorage)
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'puter_request_new') {
+                log('debug', 'Получено уведомление о новом запросе');
+                pollQueue();
+            }
+        });
+        
+        // Запуск при загрузке
+        init();
+    </script>
+</body>
+</html>
